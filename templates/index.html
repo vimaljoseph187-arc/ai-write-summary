@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Document Summarizer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f0e17;
+      --surface: #1a1929;
+      --surface2: #232238;
+      --border: #2e2d4a;
+      --accent: #e8c547;
+      --accent2: #a78bfa;
+      --text: #fffffe;
+      --muted: #8b8aaa;
+      --danger: #ff6b6b;
+      --success: #4ade80;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      min-height: 100vh;
+      padding: 40px 20px;
+      background-image:
+        radial-gradient(ellipse 60% 40% at 80% 10%, rgba(167,139,250,0.12) 0%, transparent 60%),
+        radial-gradient(ellipse 40% 30% at 10% 80%, rgba(232,197,71,0.08) 0%, transparent 60%);
+    }
+    .container { max-width: 860px; margin: 0 auto; }
+
+    header { text-align: center; margin-bottom: 48px; }
+    header .badge {
+      display: inline-block;
+      background: rgba(167,139,250,0.15);
+      border: 1px solid rgba(167,139,250,0.3);
+      color: var(--accent2);
+      font-size: 12px; font-weight: 500;
+      letter-spacing: 2px; text-transform: uppercase;
+      padding: 5px 14px; border-radius: 20px; margin-bottom: 16px;
+    }
+    header h1 {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(2rem, 5vw, 3.2rem);
+      font-weight: 700; line-height: 1.1; margin-bottom: 12px;
+    }
+    header h1 span { color: var(--accent); }
+    header p { color: var(--muted); font-size: 15px; max-width: 500px; margin: 0 auto; line-height: 1.6; }
+
+    /* Step indicator */
+    .steps {
+      display: flex; align-items: center; justify-content: center;
+      gap: 0; margin-bottom: 36px;
+    }
+    .step {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 13px; font-weight: 500; color: var(--muted);
+      transition: color 0.3s;
+    }
+    .step.active { color: var(--text); }
+    .step-num {
+      width: 28px; height: 28px; border-radius: 50%;
+      border: 2px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 700;
+      background: var(--surface2);
+      transition: all 0.3s;
+    }
+    .step.active .step-num {
+      border-color: var(--accent2);
+      color: var(--accent2);
+      box-shadow: 0 0 12px rgba(167,139,250,0.3);
+    }
+    .step.done .step-num {
+      background: var(--accent2); border-color: var(--accent2);
+      color: #0f0e17;
+    }
+    .step-line {
+      flex: 1; height: 1px; background: var(--border);
+      margin: 0 12px; max-width: 80px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px; margin-bottom: 20px;
+    }
+    .card-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.05rem; font-weight: 700; margin-bottom: 20px;
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    /* Title input area */
+    .title-section { display: flex; flex-direction: column; gap: 14px; }
+    .title-row { display: flex; gap: 12px; align-items: stretch; }
+    #title-input {
+      flex: 1;
+      background: var(--surface2);
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: 'Playfair Display', serif;
+      font-size: 18px;
+      padding: 14px 18px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    #title-input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(232,197,71,0.12);
+    }
+    #title-input::placeholder { color: var(--muted); font-style: italic; }
+
+    /* Preset chips */
+    .presets { display: flex; flex-wrap: wrap; gap: 8px; }
+    .preset-chip {
+      background: rgba(167,139,250,0.08);
+      border: 1px solid rgba(167,139,250,0.2);
+      border-radius: 20px;
+      color: var(--accent2);
+      cursor: pointer;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 12px; font-weight: 500;
+      padding: 5px 13px;
+      transition: background 0.2s;
+    }
+    .preset-chip:hover { background: rgba(167,139,250,0.18); }
+
+    /* Field template tags */
+    .template-label {
+      font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase;
+      color: var(--muted); margin-bottom: 8px;
+    }
+    .field-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+    .field-tag {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 12px; padding: 4px 12px;
+      transition: all 0.2s;
+      user-select: none;
+    }
+    .field-tag.selected {
+      background: rgba(232,197,71,0.12);
+      border-color: rgba(232,197,71,0.4);
+      color: var(--accent);
+    }
+
+    /* Buttons */
+    .btn {
+      border: none; border-radius: 8px;
+      cursor: pointer;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 14px; font-weight: 500;
+      padding: 10px 20px;
+      transition: opacity 0.2s, transform 0.15s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-outline {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .btn-outline:hover:not(:disabled) { border-color: var(--accent2); color: var(--accent2); }
+    .btn-primary {
+      background: var(--accent); color: #0f0e17;
+      font-weight: 700; padding: 13px 30px; font-size: 15px;
+    }
+    .btn-primary:hover:not(:disabled) { opacity: 0.88; }
+    .btn-secondary {
+      background: var(--accent2); color: #0f0e17;
+      font-weight: 700; padding: 11px 24px;
+    }
+    .btn-secondary:hover:not(:disabled) { opacity: 0.88; }
+
+    /* Generated fields */
+    .fields-grid { display: flex; flex-direction: column; gap: 18px; }
+    .field-block { animation: fadeUp 0.35s ease both; }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .field-block-label {
+      font-size: 11px; font-weight: 500; letter-spacing: 1.5px;
+      text-transform: uppercase; color: var(--accent);
+      margin-bottom: 6px;
+    }
+    .field-block textarea {
+      width: 100%; min-height: 90px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 14px; line-height: 1.65;
+      padding: 12px 14px; resize: vertical;
+      transition: border-color 0.2s;
+    }
+    .field-block textarea:focus {
+      outline: none; border-color: var(--accent2);
+    }
+
+    /* Summary output */
+    .summary-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--success); box-shadow: 0 0 8px var(--success);
+    }
+    #summary-text {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 8px;
+      color: #dddcf5;
+      font-size: 15px; line-height: 1.8;
+      padding: 20px 22px; white-space: pre-wrap;
+    }
+    .summary-actions { display: flex; gap: 10px; margin-top: 14px; }
+    .btn-copy {
+      background: rgba(74,222,128,0.1);
+      border: 1px solid rgba(74,222,128,0.25);
+      border-radius: 8px; color: var(--success);
+      cursor: pointer; font-family: 'DM Sans', sans-serif;
+      font-size: 13px; font-weight: 500; padding: 8px 16px;
+      transition: background 0.2s;
+    }
+    .btn-copy:hover { background: rgba(74,222,128,0.2); }
+
+    /* Loader */
+    .loader {
+      display: none; align-items: center; gap: 12px;
+      color: var(--muted); font-size: 14px; margin-top: 16px;
+    }
+    .spinner {
+      width: 20px; height: 20px;
+      border: 2px solid var(--border); border-top-color: var(--accent2);
+      border-radius: 50%; animation: spin 0.75s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .error-msg {
+      background: rgba(255,107,107,0.1);
+      border: 1px solid rgba(255,107,107,0.3);
+      border-radius: 8px; color: var(--danger);
+      display: none; font-size: 13px; margin-top: 12px; padding: 10px 14px;
+    }
+
+    .actions-row { display: flex; gap: 12px; margin-top: 22px; flex-wrap: wrap; align-items: center; }
+
+    .hidden { display: none !important; }
+
+    /* Skeleton shimmer for field loading */
+    .skeleton {
+      background: linear-gradient(90deg, var(--surface2) 25%, var(--border) 50%, var(--surface2) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.2s infinite;
+      border-radius: 8px; height: 90px;
+    }
+    @keyframes shimmer { to { background-position: -200% 0; } }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="badge">✦ Powered by Claude AI</div>
+    <h1>Document <span>AI Summarizer</span></h1>
+    <p>Enter a title — AI will write all sections and generate a full professional summary for you.</p>
+  </header>
+
+  <!-- Step Indicator -->
+  <div class="steps">
+    <div class="step active" id="step1">
+      <div class="step-num">1</div>
+      <span>Enter Title</span>
+    </div>
+    <div class="step-line"></div>
+    <div class="step" id="step2">
+      <div class="step-num">2</div>
+      <span>AI Fills Fields</span>
+    </div>
+    <div class="step-line"></div>
+    <div class="step" id="step3">
+      <div class="step-num">3</div>
+      <span>Get Summary</span>
+    </div>
+  </div>
+
+  <!-- Step 1: Title + Field Selection -->
+  <div class="card" id="card-title">
+    <div class="card-title">📝 Document Title</div>
+    <div class="title-section">
+
+      <div>
+        <div class="template-label" style="margin-bottom:8px">Quick title examples</div>
+        <div class="presets">
+          <span class="preset-chip" data-title="Impact of Artificial Intelligence on Modern Healthcare Systems">AI in Healthcare</span>
+          <span class="preset-chip" data-title="Sustainable Urban Development: Challenges and Opportunities">Sustainable Cities</span>
+          <span class="preset-chip" data-title="Blockchain Technology in Supply Chain Management">Blockchain & Supply Chain</span>
+          <span class="preset-chip" data-title="Mental Health Effects of Social Media Usage Among Teenagers">Social Media & Mental Health</span>
+          <span class="preset-chip" data-title="Renewable Energy Transition: A Policy Framework Analysis">Renewable Energy Policy</span>
+        </div>
+      </div>
+
+      <div class="title-row">
+        <input type="text" id="title-input" placeholder="e.g. Impact of AI on Modern Healthcare…" />
+      </div>
+
+      <div>
+        <div class="template-label">Select fields to generate</div>
+        <div class="field-tags" id="field-tags">
+          <span class="field-tag selected" data-field="Synopsis">Synopsis</span>
+          <span class="field-tag selected" data-field="Discussion">Discussion</span>
+          <span class="field-tag selected" data-field="Methodology">Methodology</span>
+          <span class="field-tag selected" data-field="Findings">Findings</span>
+          <span class="field-tag selected" data-field="Conclusion">Conclusion</span>
+          <span class="field-tag" data-field="Background">Background</span>
+          <span class="field-tag" data-field="Problem Statement">Problem Statement</span>
+          <span class="field-tag" data-field="Literature Review">Literature Review</span>
+          <span class="field-tag" data-field="Recommendations">Recommendations</span>
+          <span class="field-tag" data-field="Future Work">Future Work</span>
+        </div>
+      </div>
+
+      <div class="actions-row">
+        <button class="btn btn-primary" id="fill-fields-btn">✦ Generate Fields from Title</button>
+      </div>
+      <div class="loader" id="loader-fields">
+        <div class="spinner"></div>
+        <span id="loader-fields-text">AI is writing your fields…</span>
+      </div>
+      <div class="error-msg" id="error-title"></div>
+    </div>
+  </div>
+
+  <!-- Step 2: Generated Fields -->
+  <div class="card hidden" id="card-fields">
+    <div class="card-title">
+      ✏️ Generated Fields
+      <span style="font-family:'DM Sans',sans-serif;font-size:12px;font-weight:400;color:var(--muted);margin-left:8px;">— edit freely before summarizing</span>
+    </div>
+    <div class="fields-grid" id="fields-grid"></div>
+    <div class="actions-row">
+      <button class="btn btn-secondary" id="summarize-btn">✦ Generate Summary</button>
+      <button class="btn btn-outline" id="regenerate-btn">↺ Regenerate Fields</button>
+    </div>
+    <div class="loader" id="loader-summary">
+      <div class="spinner"></div>
+      <span>AI is crafting your summary…</span>
+    </div>
+    <div class="error-msg" id="error-fields"></div>
+  </div>
+
+  <!-- Step 3: Summary -->
+  <div class="card hidden" id="card-summary">
+    <div class="card-title">
+      <div class="summary-dot"></div>
+      Generated Summary
+    </div>
+    <div id="summary-text"></div>
+    <div class="summary-actions">
+      <button class="btn-copy" id="copy-btn">⎘ Copy to Clipboard</button>
+      <button class="btn btn-outline" id="restart-btn" style="font-size:13px;padding:7px 16px;">↩ Start Over</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // ── Field tag toggle ──────────────────────────────────────────────
+  $(document).on("click", ".field-tag", function () {
+    $(this).toggleClass("selected");
+  });
+
+  // ── Preset chips ─────────────────────────────────────────────────
+  $(document).on("click", ".preset-chip", function () {
+    $("#title-input").val($(this).data("title")).trigger("input");
+  });
+
+  // ── Step helper ──────────────────────────────────────────────────
+  function setStep(n) {
+    [1, 2, 3].forEach(i => {
+      const el = $("#step" + i);
+      el.removeClass("active done");
+      if (i < n) el.addClass("done");
+      if (i === n) el.addClass("active");
+    });
+  }
+
+  // ── STEP 1 → Fill fields from title ─────────────────────────────
+  $("#fill-fields-btn").on("click", function () {
+    const title = $("#title-input").val().trim();
+    if (!title) {
+      showError("#error-title", "Please enter a document title first.");
+      return;
+    }
+    const selectedFields = $(".field-tag.selected").map(function () {
+      return $(this).data("field");
+    }).get();
+    if (selectedFields.length === 0) {
+      showError("#error-title", "Please select at least one field.");
+      return;
+    }
+
+    $("#error-title").hide();
+    $("#fill-fields-btn").prop("disabled", true);
+    $("#loader-fields").css("display", "flex");
+
+    // Show skeleton while loading
+    $("#fields-grid").empty();
+    selectedFields.forEach(() => {
+      $("#fields-grid").append('<div class="skeleton" style="animation-delay:' + (Math.random() * 0.3) + 's"></div>');
+    });
+    $("#card-fields").removeClass("hidden");
+
+    $.ajax({
+      url: "/generate-from-title",
+      type: "POST",
+      contentType: "application/json",
+      data: JSON.stringify({ title, field_names: selectedFields }),
+      success: function (res) {
+        renderFields(res.fields, selectedFields);
+        setStep(2);
+        $("html,body").animate({ scrollTop: $("#card-fields").offset().top - 30 }, 400);
+      },
+      error: function (xhr) {
+        showError("#error-title", xhr.responseJSON?.error || "Something went wrong. Please try again.");
+        $("#card-fields").addClass("hidden");
+      },
+      complete: function () {
+        $("#fill-fields-btn").prop("disabled", false);
+        $("#loader-fields").hide();
+      }
+    });
+  });
+
+  function renderFields(fieldsObj, orderedKeys) {
+    $("#fields-grid").empty();
+    orderedKeys.forEach((key, i) => {
+      const val = fieldsObj[key] || fieldsObj[Object.keys(fieldsObj)[i]] || "";
+      const block = $(`
+        <div class="field-block" style="animation-delay:${i * 0.06}s">
+          <div class="field-block-label">${key}</div>
+          <textarea rows="4" data-field="${key}">${val}</textarea>
+        </div>
+      `);
+      $("#fields-grid").append(block);
+    });
+  }
+
+  // ── Regenerate ───────────────────────────────────────────────────
+  $("#regenerate-btn").on("click", function () {
+    $("#fill-fields-btn").trigger("click");
+  });
+
+  // ── STEP 2 → Generate summary ────────────────────────────────────
+  $("#summarize-btn").on("click", function () {
+    const title = $("#title-input").val().trim();
+    const fields = {};
+    $("#fields-grid textarea").each(function () {
+      const name = $(this).data("field");
+      const val = $(this).val().trim();
+      if (name && val) fields[name] = val;
+    });
+
+    if (Object.keys(fields).length === 0) {
+      showError("#error-fields", "Fields appear to be empty. Please regenerate or fill them in.");
+      return;
+    }
+
+    $("#error-fields").hide();
+    $("#summarize-btn").prop("disabled", true);
+    $("#loader-summary").css("display", "flex");
+
+    $.ajax({
+      url: "/generate-summary",
+      type: "POST",
+      contentType: "application/json",
+      data: JSON.stringify({ title, fields }),
+      success: function (res) {
+        $("#summary-text").text(res.summary);
+        $("#card-summary").removeClass("hidden");
+        setStep(3);
+        $("html,body").animate({ scrollTop: $("#card-summary").offset().top - 30 }, 400);
+      },
+      error: function (xhr) {
+        showError("#error-fields", xhr.responseJSON?.error || "Summary generation failed. Please try again.");
+      },
+      complete: function () {
+        $("#summarize-btn").prop("disabled", false);
+        $("#loader-summary").hide();
+      }
+    });
+  });
+
+  // ── Copy ─────────────────────────────────────────────────────────
+  $("#copy-btn").on("click", function () {
+    navigator.clipboard.writeText($("#summary-text").text()).then(() => {
+      const btn = $(this);
+      btn.text("✓ Copied!");
+      setTimeout(() => btn.text("⎘ Copy to Clipboard"), 2000);
+    });
+  });
+
+  // ── Restart ───────────────────────────────────────────────────────
+  $("#restart-btn").on("click", function () {
+    $("#title-input").val("");
+    $("#fields-grid").empty();
+    $("#card-fields, #card-summary").addClass("hidden");
+    setStep(1);
+    $("html,body").animate({ scrollTop: 0 }, 400);
+  });
+
+  // ── Utility ───────────────────────────────────────────────────────
+  function showError(selector, msg) {
+    $(selector).text("⚠ " + msg).show();
+    setTimeout(() => $(selector).fadeOut(), 4000);
+  }
+</script>
+</body>
+</html>
